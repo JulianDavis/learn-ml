@@ -67,6 +67,9 @@ class Image:
         self.path = Path(elf_path)
         self.segments: list[tuple[int, bytes, int]] = []  # vaddr, data, memsz
         self.functions: dict[str, Symbol] = {}
+        # ARM ELF mapping symbols, sorted: (address, "t" | "a" | "d") marks
+        # where Thumb code, ARM code or data begins.
+        self.mapping: list[tuple[int, str]] = []
         with open(self.path, "rb") as f:
             elf = ELFFile(f)
             for seg in elf.iter_segments():
@@ -76,6 +79,9 @@ class Image:
             for sym in symtab.iter_symbols():
                 if sym["st_info"]["type"] == "STT_FUNC":
                     self.functions[sym.name] = Symbol(sym.name, sym["st_value"], sym["st_size"])
+                elif sym.name[:2] in ("$t", "$a", "$d") and sym.name[2:3] in ("", "."):
+                    self.mapping.append((sym["st_value"], sym.name[1]))
+        self.mapping.sort()
 
     def read(self, address: int, size: int) -> bytes:
         for vaddr, data, _ in self.segments:

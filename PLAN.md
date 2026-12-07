@@ -361,11 +361,15 @@ Time is part-time evenings. Total is roughly four months.
 ### M2. Tokenisation for code (a few evenings)
 
 - Teaches: byte-pair encoding, why vocabulary shapes cost.
-- Build: a BPE tokeniser by hand on a small corpus; a measurement script
-  comparing several existing tokenisers on assembly and decompiler text.
-- Measure: tokens per instruction, tokens per function, share of Tier A
-  functions fitting in 1024, 2048 and 4096 tokens, effect of normalisation
-  choices (hex versus decimal immediates, register naming, label style).
+- Build: a BPE tokeniser by hand (learner); a measurement script comparing
+  characters, the learner's BPE and the tokenisers of real models on the
+  library corpus (supplied); the Module 1 model retrained on BPE tokens.
+- Measure: tokens per instruction, tokens per function, share of functions
+  fitting in 1024, 2048 and 4096 tokens alone and in pairs, and the effect
+  of five listing styles (`asmlab/listing/format.py`).
+- Not measured here: decompiler text, which waits for Ghidra in M4, and
+  Tier A functions, which do not exist until M6. Re-run the measurement on
+  both when they do.
 - Output: a decision on listing format and on assumption A4, recorded in
   section 13.
 
@@ -623,6 +627,7 @@ distillation code. Phase 2 adds tasks, data and scale to that machinery.
 | 2026-12-06 | Repository at `C:\Users\Julian\git\learn-ml`; environment and data on the WSL filesystem | Learner's chosen location; `/mnt/c` is too slow for environments and builds |
 | 2026-12-06 | Ghidra moved from M0 to M4 | Nothing before M4 uses it |
 | 2026-12-06 | Existing Debian 12 WSL distro used, not a new Ubuntu one | Already installed with the GPU visible |
+| 2026-12-06 | Literal pools are emitted as `.word` data using ELF mapping symbols | Fixes the Module 0 known issue; pool bytes were being disassembled as instructions |
 | 2026-12-06 | Plan reframed as Phase 1 of two; section 12 expanded from a list of deferred ideas into a staged Phase 2 with gates | The end goal is the owner's actual goal, not background. v3 read as if the plan stopped short of it on purpose |
 | 2026-12-06 | M8 reworked from "teacher explanations" into four-arm distillation with a local open-weight teacher; quantisation added to M9 as a compression experiment | Learner's original goal is compressing an open-weight model onto one task; v2 only specialised a small model and did not use the teacher's logits |
 

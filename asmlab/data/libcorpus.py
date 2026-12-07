@@ -1,7 +1,7 @@
 """Build a plain-text assembly corpus from the toolchain's own libraries.
 
 The ARM cross toolchain ships newlib's libc and libm prebuilt for many
-instruction-set variants. Disassembling them gives tens of megabytes of real
+instruction-set variants. Disassembling them gives megabytes of real
 compiler output with no downloads. This is the "Tier B" corpus of PLAN.md
 section 7: good for language modelling, not for anything needing ground truth.
 
@@ -29,9 +29,12 @@ import hashlib
 import json
 import re
 import subprocess
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 from asmlab import paths
+from asmlab.listing.format import DEFAULT, Style, format_function
 
 NEWLIB = Path("/usr/lib/arm-none-eabi/newlib")
 # Three instruction sets that look different on the page: Thumb-2, Thumb-1
@@ -44,10 +47,24 @@ VARIANTS = {
 LIBRARIES = ("libc.a", "libm.a")
 VAL_FRACTION = 0.1
 
-_HEADER = re.compile(r"^[0-9a-f]+ <(.+)>:$")
-_INSN = re.compile(r"^\s*[0-9a-f]+:\t(.*)$")
+_HEADER = re.compile(r"^([0-9a-f]+) <(.+)>:$")
+_INSN = re.compile(r"^\s*([0-9a-f]+):\t(.*)$")
 _COMMENT = re.compile(r"\s+[@;]\s.*$")
 _SYMREF = re.compile(r"[0-9a-f]+ <([^>]+)>")
+
+
+@dataclass(frozen=True)
+class Function:
+    name: str
+    label: str  # instruction-set label, e.g. "thumb/v7e-m"
+    insns: tuple[tuple[int, str], ...]  # (offset from function start, text)
+
+    @property
+    def split(self) -> str:
+        return "val" if is_val(self.name) else "train"
+
+    def text(self, style: Style = DEFAULT) -> str:
+        return format_function(self.name, self.label, list(self.insns), style)
 
 
 def _rewrite_ref(match: re.Match, current: str) -> str:
@@ -60,61 +77,64 @@ def _rewrite_ref(match: re.Match, current: str) -> str:
     return f"{name}+0x{offset}" if offset else name
 
 
-def disassemble_archive(archive: Path, label: str):
-    """Yield (function name, text) for every function in a static library."""
+def disassemble_archive(archive: Path, label: str) -> Iterator[Function]:
+    """Yield every function in a static library."""
     proc = subprocess.Popen(
         ["arm-none-eabi-objdump", "-d", "--no-show-raw-insn", str(archive)],
         stdout=subprocess.PIPE, text=True, errors="replace",
     )
-    name, lines = None, []
+    name, start, insns = None, 0, []
     for raw in proc.stdout:
         raw = raw.rstrip("\n")
         header = _HEADER.match(raw)
         if header:
-            if name and lines:
-                yield name, f"{name}: @ {label}\n" + "\n".join(lines) + "\n"
-            name, lines = header.group(1), []
+            if name and insns:
+                yield Function(name, label, tuple(insns))
+            start, name, insns = int(header.group(1), 16), header.group(2), []
             continue
         insn = _INSN.match(raw)
         if insn and name:
-            text = _COMMENT.sub("", insn.group(1))
+            text = _COMMENT.sub("", insn.group(2))
             text = _SYMREF.sub(lambda m: _rewrite_ref(m, name), text)
-            lines.append(" ".join(text.split()))
-    if name and lines:
-        yield name, f"{name}: @ {label}\n" + "\n".join(lines) + "\n"
+            insns.append((int(insn.group(1), 16) - start, " ".join(text.split())))
+    if name and insns:
+        yield Function(name, label, tuple(insns))
     if proc.wait() != 0:
         raise RuntimeError(f"objdump failed on {archive}")
 
 
-def _is_val(name: str) -> bool:
+def is_val(name: str) -> bool:
     digest = hashlib.sha1(name.encode()).digest()
     return digest[0] < 256 * VAL_FRACTION
+
+
+def iter_functions() -> Iterator[Function]:
+    """Every distinct function in the corpus, in a fixed order."""
+    seen: set[str] = set()
+    for label, subdir in VARIANTS.items():
+        for lib in LIBRARIES:
+            archive = NEWLIB / subdir / lib
+            if not archive.exists():
+                raise FileNotFoundError(f"{archive} (is libnewlib-arm-none-eabi installed?)")
+            for fn in disassemble_archive(archive, label):
+                key = hashlib.sha1(fn.text().encode()).hexdigest()
+                if key in seen:  # identical code under the same label
+                    continue
+                seen.add(key)
+                yield fn
 
 
 def build(out_dir: Path | None = None) -> dict:
     out_dir = out_dir or paths.data_dir("libcorpus")
     counts = {"train": 0, "val": 0}
-    seen: set[str] = set()
-    sources = []
     with open(out_dir / "train.txt", "w") as train, open(out_dir / "val.txt", "w") as val:
-        for label, subdir in VARIANTS.items():
-            for lib in LIBRARIES:
-                archive = NEWLIB / subdir / lib
-                if not archive.exists():
-                    raise FileNotFoundError(f"{archive} (is libnewlib-arm-none-eabi installed?)")
-                sources.append(str(archive))
-                for name, text in disassemble_archive(archive, label):
-                    key = hashlib.sha1(text.encode()).hexdigest()
-                    if key in seen:  # identical code under the same label
-                        continue
-                    seen.add(key)
-                    split = "val" if _is_val(name) else "train"
-                    (val if split == "val" else train).write(text + "\n")
-                    counts[split] += 1
+        for fn in iter_functions():
+            (val if fn.split == "val" else train).write(fn.text() + "\n")
+            counts[fn.split] += 1
     meta = {
         "functions": counts,
         "bytes": {s: (out_dir / f"{s}.txt").stat().st_size for s in ("train", "val")},
-        "sources": sources,
+        "sources": [str(NEWLIB / d / lib) for d in VARIANTS.values() for lib in LIBRARIES],
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     return meta

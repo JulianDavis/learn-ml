@@ -52,6 +52,17 @@ def test_disassembles(built):
         assert sum(len(i.raw) for i in insns) == image.functions[name].size
 
 
+def test_literal_pools_are_data_not_instructions(built):
+    # mix() uses two 32-bit constants. Where the compiler puts them in a
+    # literal pool, they must come out as .word lines.
+    cfg, image = built
+    insns = disassemble(image, "mix", cfg.mclass)
+    words = {i.operands for i in insns if i.mnemonic == ".word"}
+    pool_loads = [i for i in insns if i.mnemonic.startswith("ldr") and "pc" in i.operands]
+    if pool_loads:
+        assert words & {"0x811c9dc5", "0x01000193"}, format_listing(insns)
+
+
 def test_mix_matches_native(built, native):
     cfg, image = built
     emu = Emulator(image, cfg.mclass)

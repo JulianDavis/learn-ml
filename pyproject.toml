@@ -9,6 +9,7 @@ dependencies = [
     "capstone>=5",
     "unicorn>=2",
     "pyelftools",
+    "tokenizers",
     "pyyaml",
     "pytest",
 ]
