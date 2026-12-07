@@ -3,7 +3,9 @@ equivalence task (T1) and the output-prediction task (T2) of PLAN.md section 6.
 
     ./lab python -m asmlab.data.pilot            build (about five minutes, all cores)
     ./lab python -m asmlab.data.pilot --items    remake the items only, no compiling
+    ./lab python -m asmlab.data.pilot --decompile   add Ghidra decompiler text (decomp.jsonl)
     ./lab python -m asmlab.data.pilot --show 3   print three items of each task
+    ./lab python -m asmlab.data.pilot --show 3 --format decomp   the same, as decompiler text
 
 Pipeline, per source function in pilot_functions.c:
 
@@ -467,8 +469,58 @@ def build_dataset(out_dir: Path | None = None, workers: int | None = None, items
         "rejected_records": [r for r in records if "rejected" in r],
     }
     _write(out_dir / "functions.jsonl", kept)
-    (out_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    meta_path = out_dir / "meta.json"
+    if meta_path.exists():  # keep the record of an earlier --decompile
+        old = json.loads(meta_path.read_text())
+        if "decomp" in old:
+            meta["decomp"] = old["decomp"]
+            meta["sha256"]["decomp"] = old["sha256"]["decomp"]
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n")
     return meta
+
+
+def decompile_builds(out_dir: Path | None = None, batches: int = 6) -> dict:
+    """Decompile, with Ghidra, every build that an item shows.
+
+    Writes decomp.jsonl beside the items: one row per (function, variant,
+    build configuration). The items themselves are not touched, so their
+    frozen hashes stay valid; the harness joins the two when a run asks for
+    decompiler text.
+    """
+    from asmlab.listing import ghidra
+
+    out_dir = out_dir or paths.data_dir("pilot")
+    keys = set()
+    for line in (out_dir / "t1.jsonl").read_text().splitlines():
+        item = json.loads(line)
+        keys |= {(item["function"], item[s]["variant"], item[s]["config"]) for s in ("a", "b")}
+    for line in (out_dir / "t2.jsonl").read_text().splitlines():
+        item = json.loads(line)
+        keys.add((item["function"], "orig", item["config"]))
+
+    files = {}
+    for function, variant, config in sorted(keys):
+        elf = paths.build_dir("pilot") / function / f"{variant}.{config}.elf"
+        if not elf.exists():
+            raise FileNotFoundError(f"{elf} is missing; rebuild with ./lab python -m asmlab.data.pilot")
+        files[f"{function}__{variant}__{config}"] = elf
+    results = ghidra.decompile(files, batches=batches)
+
+    rows = []
+    for function, variant, config in sorted(keys):
+        d = results[f"{function}__{variant}__{config}"]
+        rows.append({"function": function, "variant": variant, "config": config,
+                     "decomp": d.text, "return_forced": d.return_forced})
+    meta_path = out_dir / "meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta["decomp"] = {
+        "ghidra": ghidra.version(), "builds": len(rows),
+        "failed": sum(1 for r in rows if not r["decomp"]),
+        "return_forced": sum(1 for r in rows if r["return_forced"]),
+    }
+    meta["sha256"]["decomp"] = _write(out_dir / "decomp.jsonl", rows)
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+    return {"decomp": meta["decomp"], "sha256": meta["sha256"]["decomp"]}
 
 
 def main() -> None:
@@ -476,15 +528,22 @@ def main() -> None:
     ap.add_argument("--show", type=int, default=0, help="print this many items of each task and exit")
     ap.add_argument("--items", action="store_true",
                     help="remake the items from the stored builds, without compiling")
+    ap.add_argument("--decompile", action="store_true",
+                    help="decompile the builds the items use, with Ghidra (about ten minutes)")
+    ap.add_argument("--format", default="asm", choices=("asm", "decomp", "both"),
+                    help="with --show: which input format to print")
     args = ap.parse_args()
     if args.show:
         from asmlab.evalkit import datasets, prompts
 
         for task in ("t1", "t2"):
-            items, _ = datasets.load("pilot", task)
+            items, _ = datasets.load("pilot", task, with_decomp=args.format != "asm")
             for item in random.Random(0).sample(items, args.show):
                 print(f"===== {item['id']}   answer: {item.get('label', item.get('answer'))}")
-                print(prompts.render(task, item))
+                print(prompts.render(task, item, args.format))
+        return
+    if args.decompile:
+        print(json.dumps(decompile_builds(), indent=2))
         return
     meta = build_dataset(items_only=args.items)
     meta.pop("rejected_records")

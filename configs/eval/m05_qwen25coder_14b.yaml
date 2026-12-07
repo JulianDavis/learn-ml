@@ -1,0 +1,14 @@
+# Module 5 baseline and teacher candidate for Module 8: the largest model
+# that fits on this GPU, and only at 4 bits per weight with small batches.
+name: qwen2.5-coder-14b-4bit
+dataset: pilot
+tasks: [t1, t2]
+input_formats: [asm, decomp, both]
+model:
+  kind: hf
+  id: Qwen/Qwen2.5-Coder-14B-Instruct
+  dtype: float16
+  four_bit: true
+  max_prompt_tokens: 4096
+  batch_tokens: 4000
+seed: 0

@@ -11,7 +11,7 @@ Read with PLAN.md at the start of every session. Update before ending one.
 | M2 | Tokenisation for code | Skeleton ready; learner's work open | Learner: `bpe.py`, measurements, `NOTES.md` with two decisions. Step 7 needs M1 |
 | M3 | Inference internals | Skeleton ready; learner's work open | Learner: `inference.py`, `quant.py`, two measurement runs, `NOTES.md`. Needs M1's ideas |
 | M4 | Evaluation harness | Skeleton ready; learner's work open | Learner: `metrics.py`, `verdict.py`, five pilot runs, `NOTES.md`. Pilot dataset built and frozen |
-| M5 | Baselines | Not started | Starts with: Ghidra install (needs the owner's OK, PLAN Q5), decompiler input format, llama.cpp and API backends. Also picks the M8 teacher candidate (7-14B, open weights) |
+| M5 | Baselines | In progress (assistant's part) | Done: decompiler input format (frozen), five models downloaded, one run config per model, draft exercises (`analysis.py`, 23 tests). Not done: load checks, the baseline runs, the analysis script, brief and notes. Also picks the M8 teacher candidate |
 | M6 | Data pipeline at scale | Not started | |
 | M7 | First fine-tune | Not started | |
 | M8 | Distillation (four arms, local open-weight teacher) | Not started | |
@@ -47,16 +47,33 @@ style in `asmlab/data/pilot.py`), update the hashes in
 
 Modules 0 to 4 are built. Nothing the learner has to write has been
 attempted yet. Module 5 (baselines) is mostly running things, not new
-exercises, and it needs three decisions from the owner first:
+exercises. The owner's answers (2026-12-07): download the five suggested
+models; no frontier model through an API for now.
 
-- May Ghidra and a Java runtime be installed in WSL (PLAN Q5)?
-- Which models to download for the baselines (several GB each), and
-  whether a frontier model is called through an API (needs a key and falls
-  under the $50 cap in PLAN section 3).
-- The Module 2 listing style, since every baseline is re-run if it changes.
+Assistant, next, in this order (stopped here on 2026-12-07 at the owner's
+request, before step 1):
 
-Do not start M5 without those. The useful next step is the learner doing
-the exercises: M6 onward depends on how they went.
+1. Load check for each new model in a reference copy: chat template (Qwen3
+   needs `enable_thinking: false`, set in its config but not yet seen
+   working), first tokens of the two verdict words in each tokenizer
+   (Phi-4-mini has a different tokenizer), peak VRAM on the longest
+   prompts in the `both` format. Adjust `batch_tokens` in the configs.
+   The 14B at 4-bit is expected to be tight in 12 GiB.
+2. The baseline runs, in a reference copy (the real repository cannot
+   score a run until the learner has written `metrics.py` and
+   `verdict.py`): `./lab python -m asmlab.evalkit.run
+   configs/eval/m05_*.yaml`. Each config runs the three input formats with
+   the model loaded once. Reference numbers go in this file.
+3. `modules/m05_baselines/analyse.py` (supplied code: per run, AUROC with
+   an interval over functions, accuracy at a threshold chosen on other
+   functions, calibration error; paired comparison of input formats),
+   `BRIEF.md`, `NOTES.md`, and the run checks.
+
+Still open from before: the Module 2 listing style, since every baseline
+on assembly is re-run if it changes.
+
+The most useful next step is still the learner doing the exercises: M6
+onward depends on how they went.
 
 To review or re-verify without a solution in the repository: copy the
 repository to a scratch directory, fill in the TODOs there, and run the
@@ -77,6 +94,9 @@ results never land in the learner's run directory.
 | Clang | 14.0.6 |
 | transformers / accelerate / bitsandbytes | 5.26.0 / 1.16.0 / 0.50.2 |
 | Module 3 model | Qwen2.5-Coder-0.5B-Instruct, in `~/.cache/huggingface` (988 MB) |
+| Module 5 models | Qwen2.5-Coder 1.5B (2.9 GiB), 7B (15), 14B (28), Qwen3-4B (7.6), Phi-4-mini-instruct (7.2), same cache, about 60 GiB together. The WSL disk is a file on the C drive; 871 GB free after the download |
+| Ghidra | 12.0.4, the owner's Windows install (path in `configs/tools.yaml`), started from WSL through `cmd.exe`. Java 21 is on Windows only; WSL has none |
+| Ghidra work directory | `C:\Users\Julian\AppData\Local\asm-lab\ghidra` (Windows side; holds the decompile cache; separate from the owner's own Ghidra projects) |
 | Environment path | `~/.venvs/asm-lab` |
 | Data path | `~/asm-lab-data` |
 
@@ -105,10 +125,14 @@ System packages were installed with apt as the distro's root user:
 - `modules/m03_inference/tests`: 43 failing by design and 3 skipped (the
   measurement-run checks). Verified with a reference solution in a scratch
   copy, since deleted: 46 passed.
-- `modules/m04_eval/tests`: 13 passing (the pilot dataset checks, supplied
-  code), 47 failing by design, 6 skipped (the run checks). Verified with a
-  reference solution in a scratch copy, since deleted: 66 passed after the
-  five pilot runs.
+- `modules/m04_eval/tests`: 16 passing (the pilot dataset checks, supplied
+  code, three of them on the decompiler text), 47 failing by design, 6
+  skipped (the run checks). Verified with a reference solution in a scratch
+  copy, since deleted: 69 passed after the pilot runs.
+- `modules/m05_baselines/tests`: 23 failing by design (thresholds, splits
+  by function, bootstrap over functions, calibration). Verified with a
+  reference solution in a scratch copy, since deleted: 23 passed. Draft:
+  the module has no brief, notes or run checks yet.
 
 ## Module 4 reference measurements (this machine)
 
@@ -151,8 +175,81 @@ What this says for later modules:
 
 ## Whole suite, nothing solved
 
-159 failed, 54 passed, 13 skipped. The 54 are the Module 0 environment
-tests (41) and the Module 4 dataset checks (13).
+182 failed, 57 passed, 13 skipped. The 57 are the Module 0 environment
+tests (41) and the Module 4 dataset checks (16).
+
+## Module 5 preparation: decompiler input format (reference, this machine)
+
+Built with `./lab python -m asmlab.data.pilot --decompile`: 1,550 builds
+(every build a T1 or T2 item shows), 6 Ghidra processes side by side,
+about 6 minutes from nothing and 20 seconds when the cache is full. No
+failures. 24 builds needed the return type declared. Output:
+`~/asm-lab-data/data/pilot/decomp.jsonl`, hash in `configs/datasets.yaml`.
+The T1 and T2 item files and their hashes are unchanged.
+
+Of the 538 EQUIVALENT pairs, 30 decompile to identical text; of the 538
+DIFFERENT pairs, none do (a dataset check enforces this).
+
+T1 prompt length with the Qwen tokenizer; nothing exceeds the 4,096 limit:
+
+| Input format | Median | 90th percentile | Longest |
+|---|---|---|---|
+| assembly | 485 | 889 | 2,229 |
+| decompiler text | 382 | 680 | 1,618 |
+| both | 776 | 1,417 | 3,491 |
+
+T1 (reference metric code, seed 0; assembly rows repeated from Module 4):
+
+| Run | Input | Accuracy % | MCC | AUROC | 95% interval | Said EQUIVALENT % | Verdict mass |
+|---|---|---|---|---|---|---|---|
+| text-diff | asm | 51.9 | +0.074 | 0.534 | 0.498 to 0.568 | 6.7 | |
+| immediates | asm | 54.6 | +0.093 | 0.565 | 0.532 to 0.600 | 47.4 | |
+| text-diff-decomp | decomp | 53.3 | +0.072 | 0.537 | 0.503 to 0.570 | 31.8 | |
+| immediates-decomp | decomp | 57.2 | +0.161 | 0.619 | 0.583 to 0.653 | 71.6 | |
+| qwen2.5-coder-0.5b | asm | 50.0 | 0.000 | 0.543 | 0.509 to 0.578 | 100.0 | 0.85 |
+| qwen2.5-coder-0.5b-decomp | decomp | 50.0 | 0.000 | 0.559 | 0.524 to 0.591 | 100.0 | 0.86 |
+| qwen2.5-coder-0.5b-both | both | 50.0 | 0.000 | 0.539 | 0.502 to 0.575 | 100.0 | 0.87 |
+
+T2 exact match (most frequent answer scores 11.7%): assembly 5.2% with
+29.9% parse failures; decompiler text 5.1% with 11.0%; both 6.6% with
+11.5%. The three Qwen runs take about 4 minutes together.
+
+What this says:
+
+- The decompiler makes constants easier to compare: the `immediates`
+  control rises from 0.565 to 0.619 (0.69 on constant variants). On
+  decompiler text the bar to beat is 0.62, not 0.565.
+- Text similarity stays near chance on decompiler text (0.537), so the
+  decompiler does not give the answer away by tidying equivalent builds
+  into the same text.
+- The 0.5B model says EQUIVALENT to every item in all three formats.
+  Showing it C instead of assembly does not help. The format comparison
+  only becomes interesting with larger models.
+
+Candidate models for the baselines (Hugging Face, all open to download
+without a licence click-through; sizes are the full-precision download;
+checked 2026-12-07; the list covers models known to the assistant, so
+look for newer ones before deciding):
+
+| Model | Licence | Download GiB | Fits 12 GiB VRAM |
+|---|---|---|---|
+| Qwen2.5-Coder-1.5B-Instruct | Apache-2.0 | 2.9 | fp16 |
+| Qwen2.5-Coder-3B-Instruct | Qwen research licence (non-commercial) | 5.7 | fp16 |
+| Qwen2.5-Coder-7B-Instruct | Apache-2.0 | 14.2 | 4-bit |
+| Qwen2.5-Coder-14B-Instruct | Apache-2.0 | 27.5 | 4-bit, tight |
+| Qwen3-1.7B / 4B / 8B / 14B | Apache-2.0 | 3.8 / 7.5 / 15.3 / 27.5 | fp16 / fp16 / 4-bit / 4-bit, tight |
+| Phi-4-mini-instruct | MIT | 7.1 | fp16 |
+| SmolLM2-1.7B-Instruct | Apache-2.0 | 3.2 | fp16 |
+| deepseek-coder-1.3b / 6.7b-instruct | DeepSeek licence | 2.5 / 12.6 | fp16 / 4-bit |
+| granite-8b-code-instruct-4k | Apache-2.0 | 15.0 | 4-bit |
+| llm4decompile-1.3b / 6.7b-v1.5 | MIT | 2.5 / 12.6 | fp16 / 4-bit |
+
+Chosen by the owner and downloaded 2026-12-07: Qwen2.5-Coder 1.5B, 7B and
+14B (same family as the Module 3 model at three sizes, so size is the only
+thing that changes; the 7B or 14B is the Module 8 teacher candidate),
+Qwen3-4B and Phi-4-mini (two other small models as student candidates).
+Configs: `configs/eval/m05_*.yaml`. None has been loaded yet. Whether the
+14B runs on long "both" prompts in 12 GiB is not measured.
 
 ## Module 3 reference measurements (this machine)
 
@@ -259,8 +356,17 @@ libc and libm for thumb/v7e-m, thumb/v6-m and arm/v5te.
   at the end of the function; the value is not shown inline as PLAN section
   7 first proposed. Same in the corpus and the task. Revisit with the M2
   style decision.
-- Not built yet: decompiler input format (needs Ghidra), T3 items, the
-  llama.cpp and API backends.
+- Not built yet: T3 items, the API backend (only if the owner wants a
+  frontier model in the baselines). llama.cpp is an M9 topic; larger
+  models in M5 are loaded 4-bit through the Hugging Face backend
+  (`four_bit: true` in a run config).
+- Decompiler text: 16 of 1,550 builds carry Ghidra's "Removing unreachable
+  block" warning comment above the signature. Left in: it is what Ghidra
+  prints. 24 builds needed the return type declared (`return_forced` in
+  `decomp.jsonl`).
+- Changing `asmlab/listing/ghidra_scripts/AsmlabDecompile.java` changes
+  the cache key of every build, so the next `--decompile` redoes all of
+  them (about 6 minutes) and the `decomp` hash must be updated.
 - The pilot is a development set of functions written for this project. It
   is not the frozen test set of PLAN section 6; that is M6.
 - Clang at O2 turns `clamp_add` into `qadd; bx lr`. Useful reminder for the
@@ -311,5 +417,20 @@ libc and libm for thumb/v7e-m, thumb/v6-m and arm/v5te.
   and paired comparison), metric and verdict exercises with 47 tests, 13
   dataset checks, 6 run checks, brief with nine questions. The real build
   gave the same hashes as an independent scratch build. Decompiler
-  input, T3 and the other backends deferred (PLAN section 13). Not yet
-  committed.
+  input, T3 and the other backends deferred (PLAN section 13). Committed
+  as 0395061.
+- 2026-12-07: Module 5 preparation. Decompiler text added as an input
+  format using the owner's Windows Ghidra 12.0.4 from WSL (owner's
+  choice; nothing installed): headless script and batch driver with a
+  content-hash cache, 1,550 builds decompiled with no failures and frozen
+  in `decomp.jsonl`, prompts for three input formats, the two surface
+  controls on decompiler text, 4-bit loading in the Hugging Face backend,
+  three new dataset checks. The 0.5B model was run in all three formats in
+  a reference copy. Ghidra misread two `pop {pc}` returns as table jumps;
+  fixed in the script and all builds decompiled again.
+- 2026-12-07: Owner chose the five baseline models and no frontier model.
+  Models downloaded. Runner can now run several input formats with the
+  model loaded once (`input_formats:` in a config) and records peak VRAM;
+  chat-template switches can be set per model (`chat_args:`). Draft
+  Module 5 exercises written (`modules/m05_baselines/analysis.py`, 23
+  tests). No model beyond the 0.5B has been loaded or run yet.

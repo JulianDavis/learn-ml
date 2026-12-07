@@ -5,6 +5,9 @@
 pilot:
   dir: pilot                       # under ~/asm-lab-data/data/
   build: ./lab python -m asmlab.data.pilot
+  build_decomp: ./lab python -m asmlab.data.pilot --decompile
   sha256:
     t1: fa47e0cfd685e6a481a1727552c3999f1134d8cbfaa6e33f41b2151828f47684
     t2: 31a9318e3ed04bc325f234e9a3297a1ac884e289607adadf52f6351b612d1c5c
+    # Ghidra 12.0.4 decompiler text for the 1,550 builds the items show.
+    decomp: df79426c8479bb507d8528bcc79bbf4ed5cdf6be9c4e8b6e34eeab06ca8e8ff2

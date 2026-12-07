@@ -119,6 +119,48 @@ def test_t2_ground_truth_can_be_recomputed(t2, tmp_path):
     assert (to_signed32(got) if item["signed"] else got) == item["answer"]
 
 
+def test_decompiler_text_exists_for_every_function_shown():
+    t1 = datasets.load("pilot", "t1", with_decomp=True)[0]
+    t2 = datasets.load("pilot", "t2", with_decomp=True)[0]
+    texts = [item[s]["decomp"] for item in t1 for s in ("a", "b")] + [item["decomp"] for item in t2]
+    for text in texts:
+        # Ghidra sometimes puts a warning comment above the signature.
+        code = [line for line in text.splitlines() if line and not line.startswith("/*")]
+        assert " func(" in code[0], "starts with the signature of a function named func"
+        assert "return" in text, "the decompiler kept a return value"
+        assert "DAT_" not in text, "constants are shown as values, not as references to data"
+        assert "UNRECOVERED_JUMPTABLE" not in text, "every return was recognised as a return"
+
+
+def test_decompiler_text_never_hides_a_difference():
+    """The decompiler tidies code up. If it tidied two functions that behave
+    differently into the same text, the DIFFERENT label would be unanswerable
+    from that text. (Tidying two equivalent builds into the same text is
+    fine, and is why this format may be easier.)"""
+    t1 = datasets.load("pilot", "t1", with_decomp=True)[0]
+    for item in t1:
+        if item["label"] == "DIFFERENT":
+            assert item["a"]["decomp"] != item["b"]["decomp"], item["id"]
+
+
+def test_prompts_render_in_every_format():
+    t1 = datasets.load("pilot", "t1", with_decomp=True)[0]
+    t2 = datasets.load("pilot", "t2", with_decomp=True)[0]
+    for fmt in prompts.FORMATS:
+        text = prompts.render("t1", t1[0], fmt)
+        assert (t1[0]["a"]["asm"] in text) == (fmt != "decomp")
+        assert (t1[0]["a"]["decomp"] in text) == (fmt != "asm")
+        text = prompts.render("t2", t2[0], fmt)
+        assert (t2[0]["asm"] in text) == (fmt != "decomp")
+        assert (t2[0]["decomp"] in text) == (fmt != "asm")
+        # What is left once the code is taken out: the instructions and the arguments.
+        frame = text.replace(t2[0]["decomp"], "").replace(t2[0]["asm"], "")
+        assert ("r0 = " in frame) == (fmt == "asm")
+        assert ("param_1 = " in frame) == (fmt == "decomp")
+        assert ("r0 (param_1) = " in frame) == (fmt == "both")
+        assert "{" not in frame, "an unfilled template field"
+
+
 def test_prompts_render(t1, t2):
     text = prompts.render("t1", t1[0])
     assert t1[0]["a"]["asm"] in text and t1[0]["b"]["asm"] in text

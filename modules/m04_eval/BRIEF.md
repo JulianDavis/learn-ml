@@ -202,10 +202,12 @@ point of this module is that you can now say so with numbers you trust.
 
 ## Not in this module yet
 
-- **Decompiler text as input.** Only assembly listings are in the pilot.
-  Adding Ghidra's decompiler output needs Ghidra and a Java runtime
-  installed in WSL (about 1 GB). It is planned for the start of Module 5,
-  where the input formats are compared.
+- **Decompiler text as input** was added after this module was written and
+  is compared with assembly in Module 5. The exercises here use assembly
+  only. If you want to look: `./lab python -m asmlab.data.pilot --show 3
+  --format decomp` (or `both`), and the configs
+  `configs/eval/pilot_qwen05_decomp.yaml` and `pilot_qwen05_both.yaml` run
+  the same model on the same items in the other two formats.
 - **T3, conformance to a description.** Hand-checked items; later.
 - **The listing style** is the default from `asmlab/listing/format.py`,
   because the Module 2 decision is not made yet. If you choose another

@@ -1,0 +1,8 @@
+# Leak check on decompiler text: scores a pair by the constants the two C texts share.
+name: immediates-decomp
+dataset: pilot
+tasks: [t1]
+input_format: decomp
+model:
+  kind: immediates
+seed: 0

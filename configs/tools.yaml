@@ -1,0 +1,10 @@
+# External tools on this machine.
+
+ghidra:
+  # A Windows install, driven from WSL (WSL can start Windows programs). It
+  # uses the Java 21 runtime already on Windows. Override with ASMLAB_GHIDRA.
+  install_dir: 'C:\Users\Julian\AppData\Local\ghidra-cli\ghidra\ghidra_12.0.4_PUBLIC'
+  # Scratch space on the Windows side for Ghidra's project and for copies of
+  # the files it reads and writes. Created on first use; safe to delete.
+  # Kept apart from any Ghidra project of your own.
+  work_dir: 'C:\Users\Julian\AppData\Local\asm-lab\ghidra'

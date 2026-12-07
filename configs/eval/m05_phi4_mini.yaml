@@ -1,0 +1,13 @@
+# Module 5 baseline and student candidate: a small general model from a
+# different family and tokenizer than the Qwen models.
+name: phi-4-mini
+dataset: pilot
+tasks: [t1, t2]
+input_formats: [asm, decomp, both]
+model:
+  kind: hf
+  id: microsoft/Phi-4-mini-instruct
+  dtype: bfloat16
+  max_prompt_tokens: 4096
+  batch_tokens: 6000
+seed: 0

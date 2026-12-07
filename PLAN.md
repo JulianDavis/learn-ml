@@ -300,8 +300,19 @@ newlib or picolibc, musl, zlib, mbedTLS, littlefs, lwIP, libtommath, CMSIS.
 - Assembly from Capstone or objdump, normalised: no absolute addresses, local
   labels for branch targets, literal pool values shown inline. The exact
   format is decided in Module 2 from token counts.
-- Decompiler text from Ghidra in headless mode, unmodified apart from
-  whitespace.
+- Decompiler text from Ghidra in headless mode: Ghidra's own output,
+  unmodified apart from whitespace. Five things are set up in Ghidra first,
+  because our single-function builds differ from a function inside a real
+  image in ways that would hide what it computes (details at the top of
+  `asmlab/listing/ghidra_scripts/AsmlabDecompile.java`): the function is
+  renamed `func`; it gets the ordinary calling convention, not the
+  program-entry one; code memory is treated as read-only so literal-pool
+  constants show as values; if Ghidra infers no return value, a 32-bit
+  one is declared and the function decompiled again; and every computed
+  jump is marked as a return (these functions have no jump tables, and
+  Ghidra otherwise misreads some `pop {pc}` returns as table jumps).
+- Ghidra is the owner's existing Windows install, driven from WSL
+  (`configs/tools.yaml`). No second install.
 
 ### Execution
 
@@ -423,14 +434,28 @@ Time is part-time evenings. Total is roughly four months.
 
 ### M5. Baselines (a few evenings)
 
-- Run: three or four small open models and one frontier model on the pilot,
-  across the three input formats.
+- Built first (done): decompiler text as an input format, frozen beside the
+  pilot items; prompts for the three formats (assembly, decompiler text,
+  both); the surface controls on decompiler text; 4-bit loading in the
+  Hugging Face backend for the larger models.
+- Run: six open models on the pilot, across the three input formats:
+  Qwen2.5-Coder 0.5B, 1.5B, 7B and 14B (one family at four sizes), Qwen3-4B
+  and Phi-4-mini. No frontier model for now (owner's decision, section 14).
 - Include at least two open-weight models in the 7-14B range that fit on the
-  GPU at 4-bit. The best of them is the teacher candidate for M8.
+  GPU at 4-bit. The best of them is the teacher candidate for M8. They load
+  through the Hugging Face backend with 4-bit weights (as in M3); no
+  llama.cpp backend is needed here.
+- Learner writes (planned, small): choosing the decision threshold on one
+  half of the functions and reporting accuracy on the other half, since at
+  a fixed 0.5 a biased model's accuracy says nothing; and a bootstrap that
+  resamples functions, not items, since items from one function are
+  correlated. Both answer weaknesses found in M4.
 - Output: first results table, base model shortlist and teacher candidate
-  with licences checked, and a go or no-go on the task. If every model is near ceiling the task is
-  too easy; if the frontier model is near chance the task or the data is
-  broken.
+  with licences checked, and a go or no-go on the task. If every model is
+  near ceiling the task is too easy. If even the largest model is near
+  chance, either the task is hard zero-shot or the data is broken, and
+  without a frontier model as a reference the two cannot be told apart
+  from scores alone: read items by hand, and reconsider Q7.
 
 ### M6. Data pipeline at scale (2-3 weeks)
 
@@ -664,6 +689,11 @@ distillation code. Phase 2 adds tasks, data and scale to that machinery.
 | 2026-12-06 | One listing path: objdump text for both the library corpus and compiled functions (`asmlab/listing/objdump.py`). The Capstone path stays only for the M0 tests | The model should see the same notation in the corpus it learned from and in the task |
 | 2026-12-06 | Decompiler input format, llama.cpp and API backends moved from M4 to the start of M5; T3 items before M7 | None is needed to prove the harness. Ghidra needs an install the owner has not yet approved |
 | 2026-12-06 | The shallow "shared constants" control (AUROC 0.565 on the pilot) is reported with every result | It is a legitimate but shallow strategy, and it sets the bar a model must clear |
+| 2026-12-07 | Decompiler text comes from the owner's existing Windows Ghidra 12.0.4, started from WSL; nothing new installed | Owner's choice. The install already ships the Linux decompiler, but WSL has no Java 21 and Windows does |
+| 2026-12-07 | Decompiler text is frozen in its own file (`decomp.jsonl`) and joined to the items at load time | Adding an input format must not change the frozen items or their hashes |
+| 2026-12-07 | Five things are set in Ghidra before decompiling (section 7) | Without them the text lost return values, hid constants, or showed a return as a call through an unknown table, which would make items unanswerable from the text shown |
+| 2026-12-07 | No llama.cpp backend in M5; 7-14B models load at 4-bit through the Hugging Face backend | The verdict is read from logits, which that backend already does. llama.cpp stays in M9 |
+| 2026-12-07 | M5 baseline models: Qwen2.5-Coder 1.5B, 7B, 14B, Qwen3-4B, Phi-4-mini, beside the 0.5B from M3. No frontier model through an API for now | Owner's decision. One family at four sizes isolates the effect of size; two other small models are student candidates |
 
 ---
 
@@ -673,6 +703,10 @@ distillation code. Phase 2 adds tasks, data and scale to that machinery.
 - Q3. How many hours per week are realistic? The time estimates assume five
   to eight.
 - Q4. Is the repository pushed anywhere?
-- Q5. May Ghidra and a Java runtime be installed in WSL (about 1 GB, one
-  download from the Ghidra releases page plus one apt package)? Needed for
-  the decompiler input format at the start of M5.
+- Q5. Answered 2026-12-07: no new install; the existing Windows Ghidra is
+  driven from WSL.
+- Q6. Answered 2026-12-07: Qwen2.5-Coder 1.5B, 7B and 14B, Qwen3-4B and
+  Phi-4-mini (about 59 GiB), in the Hugging Face cache inside WSL, whose
+  disk is on the C drive.
+- Q7. Answered 2026-12-07: no frontier model for now. Open again at the
+  end of M5 if the open models leave the go or no-go unclear.

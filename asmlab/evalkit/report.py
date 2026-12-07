@@ -51,23 +51,23 @@ def table() -> str:
     t1 = [r for (_, task), r in rows.items() if task == "t1"]
     if t1:
         out += ["T1, equivalence judgement (chance is 50%)", "",
-                "| Run | n | Accuracy % | 95% interval | MCC | AUROC | 95% interval | Said EQUIVALENT % | Verdict mass |",
-                "|---|---|---|---|---|---|---|---|---|"]
+                "| Run | Input | n | Accuracy % | 95% interval | MCC | AUROC | 95% interval | Said EQUIVALENT % | Verdict mass |",
+                "|---|---|---|---|---|---|---|---|---|---|"]
         for r in t1:
             m = r["metrics"]
             mass = f"{m['verdict_mass']:.2f}" if "verdict_mass" in m else ""
-            out.append(f"| {r['name']} | {m['n']} | {_pct(m['accuracy'])} | {_ci(m['accuracy_ci'])} | "
+            out.append(f"| {r['name']} | {r.get('input_format', 'asm')} | {m['n']} | {_pct(m['accuracy'])} | {_ci(m['accuracy_ci'])} | "
                        f"{m['mcc']:+.3f} | {m['auroc']:.3f} | {m['auroc_ci'][0]:.3f} to {m['auroc_ci'][1]:.3f} | "
                        f"{_pct(m['said_equivalent'])} | {mass} |")
         out.append("")
     t2 = [r for (_, task), r in rows.items() if task == "t2"]
     if t2:
         out += ["T2, output prediction", "",
-                "| Run | n | Exact match % | 95% interval | Most frequent answer % | Parse failures % |",
-                "|---|---|---|---|---|---|"]
+                "| Run | Input | n | Exact match % | 95% interval | Most frequent answer % | Parse failures % |",
+                "|---|---|---|---|---|---|---|"]
         for r in t2:
             m = r["metrics"]
-            out.append(f"| {r['name']} | {m['n']} | {_pct(m['exact_match'])} | {_ci(m['exact_match_ci'])} | "
+            out.append(f"| {r['name']} | {r.get('input_format', 'asm')} | {m['n']} | {_pct(m['exact_match'])} | {_ci(m['exact_match_ci'])} | "
                        f"{_pct(m['majority_baseline'])} | {_pct(m['parse_failures'])} |")
         out.append("")
     return "\n".join(out) if out else "No results yet. Run: ./lab python -m asmlab.evalkit.run configs/eval/<file>.yaml"

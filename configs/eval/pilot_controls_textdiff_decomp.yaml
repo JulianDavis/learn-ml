@@ -1,0 +1,8 @@
+# Leak check on decompiler text: scores a pair by how similar the two C texts look.
+name: text-diff-decomp
+dataset: pilot
+tasks: [t1]
+input_format: decomp
+model:
+  kind: text_diff
+seed: 0

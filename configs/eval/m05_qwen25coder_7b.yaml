@@ -1,0 +1,16 @@
+# Module 5 baseline and teacher candidate for Module 8.
+# 7.6 billion weights do not fit in 12 GiB at 16 bits each, so they are
+# loaded at 4 bits (Module 3, bitsandbytes nf4). The name says so: this
+# measures the quantised model, not the model as published.
+name: qwen2.5-coder-7b-4bit
+dataset: pilot
+tasks: [t1, t2]
+input_formats: [asm, decomp, both]
+model:
+  kind: hf
+  id: Qwen/Qwen2.5-Coder-7B-Instruct
+  dtype: float16
+  four_bit: true
+  max_prompt_tokens: 4096
+  batch_tokens: 8000
+seed: 0

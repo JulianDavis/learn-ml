@@ -1,0 +1,12 @@
+# The Module 3 model, zero-shot, shown both the assembly and the decompiler output.
+name: qwen2.5-coder-0.5b-both
+dataset: pilot
+tasks: [t1, t2]
+input_format: both
+model:
+  kind: hf
+  id: Qwen/Qwen2.5-Coder-0.5B-Instruct
+  dtype: float16
+  max_prompt_tokens: 4096
+  batch_tokens: 12000
+seed: 0

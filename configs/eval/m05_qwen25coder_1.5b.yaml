@@ -1,0 +1,14 @@
+# Module 5 baseline. Same family as the Module 3 model, three times the size.
+# One run per input format, model loaded once:
+#   qwen2.5-coder-1.5b, qwen2.5-coder-1.5b-decomp, qwen2.5-coder-1.5b-both
+name: qwen2.5-coder-1.5b
+dataset: pilot
+tasks: [t1, t2]
+input_formats: [asm, decomp, both]
+model:
+  kind: hf
+  id: Qwen/Qwen2.5-Coder-1.5B-Instruct
+  dtype: float16
+  max_prompt_tokens: 4096
+  batch_tokens: 12000
+seed: 0

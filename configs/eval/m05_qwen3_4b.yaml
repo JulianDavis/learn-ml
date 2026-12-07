@@ -1,0 +1,17 @@
+# Module 5 baseline and student candidate: a general model, not a code model.
+# Qwen3 writes out its reasoning before answering unless the chat template
+# is told not to. The verdict is read from the first token after the prompt,
+# so reasoning is switched off here. (What reasoning first would buy is a
+# separate question, and a different prompt version.)
+name: qwen3-4b
+dataset: pilot
+tasks: [t1, t2]
+input_formats: [asm, decomp, both]
+model:
+  kind: hf
+  id: Qwen/Qwen3-4B
+  dtype: bfloat16
+  chat_args: {enable_thinking: false}
+  max_prompt_tokens: 4096
+  batch_tokens: 6000
+seed: 0
