@@ -1,0 +1,7 @@
+# Control: answers EQUIVALENT to everything. Must score exactly chance.
+name: always-equivalent
+dataset: pilot
+tasks: [t1, t2]
+model:
+  kind: always_equivalent
+seed: 0

@@ -1,0 +1,8 @@
+# Control: a random score for every pair. Chance, with the noise a real run has.
+name: coin
+dataset: pilot
+tasks: [t1]
+model:
+  kind: coin
+  seed: 0
+seed: 0

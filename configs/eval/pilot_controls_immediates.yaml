@@ -1,0 +1,7 @@
+# Leak check: scores a pair by how many of the same constants appear in both listings.
+name: immediates
+dataset: pilot
+tasks: [t1]
+model:
+  kind: immediates
+seed: 0

@@ -1,0 +1,10 @@
+# Frozen datasets. asmlab/evalkit/datasets.py refuses a file whose hash
+# differs from the one recorded here. Changing a hash is a decision: record
+# it in PLAN.md section 13.
+
+pilot:
+  dir: pilot                       # under ~/asm-lab-data/data/
+  build: ./lab python -m asmlab.data.pilot
+  sha256:
+    t1: fa47e0cfd685e6a481a1727552c3999f1134d8cbfaa6e33f41b2151828f47684
+    t2: 31a9318e3ed04bc325f234e9a3297a1ac884e289607adadf52f6351b612d1c5c

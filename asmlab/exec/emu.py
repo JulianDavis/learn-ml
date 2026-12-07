@@ -1,7 +1,7 @@
 """Run a single function from a linked ARM ELF under Unicorn.
 
-Scope for now: integer arguments (AAPCS, r0-r3 then the stack) and a 32-bit
-integer result. Buffer arguments arrive in Module 4.
+Scope: integer and byte-buffer arguments (AAPCS, r0-r3 then the stack) and a
+32-bit integer result.
 """
 
 from __future__ import annotations
@@ -32,6 +32,8 @@ from unicorn.arm_const import (
 PAGE = 0x1000
 STACK_BASE = 0x20000000
 STACK_SIZE = 0x100000
+HEAP_BASE = 0x30000000  # buffer arguments live at the end of this region
+HEAP_SIZE = 0x10000
 SENTINEL = 0x00F00000  # return address; reaching it means the call returned
 ARG_REGS = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
 MASK32 = 0xFFFFFFFF
@@ -119,12 +121,33 @@ class Emulator:
         uc.mem_map(SENTINEL, PAGE, UC_PROT_ALL)
         return uc
 
-    def call(self, name: str, *args: int, max_insns: int = 1_000_000) -> int:
-        """Call `name` with integer arguments. Returns r0 as an unsigned int."""
+    def call(self, name: str, *args: int | bytes, max_insns: int = 1_000_000) -> int:
+        """Call `name`. Returns r0 as an unsigned int.
+
+        An int argument is passed as is. A bytes argument is copied into
+        memory and its address is passed; pass the length yourself as the
+        next argument if the function takes one.
+
+        Buffers are placed so that the last one ends exactly where mapped
+        memory ends. A function that reads past the end of its buffer faults
+        instead of quietly reading something.
+        """
         sym = self.image.functions[name]
         uc = self._machine()
 
-        values = [a & MASK32 for a in args]
+        values = []
+        top = HEAP_BASE + HEAP_SIZE
+        if any(isinstance(a, (bytes, bytearray)) for a in args):
+            uc.mem_map(HEAP_BASE, HEAP_SIZE, UC_PROT_ALL)
+        for a in reversed(args):
+            if isinstance(a, (bytes, bytearray)):
+                top -= len(a)
+                if a:
+                    uc.mem_write(top, bytes(a))
+                values.append(top)
+            else:
+                values.append(a & MASK32)
+        values.reverse()
         for reg, value in zip(ARG_REGS, values):
             uc.reg_write(reg, value)
         sp = STACK_BASE + STACK_SIZE - 0x100

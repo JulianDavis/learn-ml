@@ -10,8 +10,8 @@ Read with PLAN.md at the start of every session. Update before ending one.
 | M1 | Tiny transformer from scratch | Skeleton ready; learner's work open | Learner: `model.py`, `train.py`, two training runs, `NOTES.md` |
 | M2 | Tokenisation for code | Skeleton ready; learner's work open | Learner: `bpe.py`, measurements, `NOTES.md` with two decisions. Step 7 needs M1 |
 | M3 | Inference internals | Skeleton ready; learner's work open | Learner: `inference.py`, `quant.py`, two measurement runs, `NOTES.md`. Needs M1's ideas |
-| M4 | Evaluation harness | Not started | Install Ghidra here |
-| M5 | Baselines | Not started | Also picks the M8 teacher candidate (7-14B, open weights) |
+| M4 | Evaluation harness | Skeleton ready; learner's work open | Learner: `metrics.py`, `verdict.py`, five pilot runs, `NOTES.md`. Pilot dataset built and frozen |
+| M5 | Baselines | Not started | Starts with: Ghidra install (needs the owner's OK, PLAN Q5), decompiler input format, llama.cpp and API backends. Also picks the M8 teacher candidate (7-14B, open weights) |
 | M6 | Data pipeline at scale | Not started | |
 | M7 | First fine-tune | Not started | |
 | M8 | Distillation (four arms, local open-weight teacher) | Not started | |
@@ -33,20 +33,30 @@ Learner, in order:
    `inference.py` and `quant.py`, then the two measurement runs (step 7),
    then `NOTES.md`.
 
+5. Module 4, following `modules/m04_eval/BRIEF.md`: steps 1 to 6 in
+   `metrics.py` and `verdict.py`, then the five pilot runs (step 7), then
+   `NOTES.md`. Steps 1 to 4 need nothing from earlier modules.
+
 Assistant, when asked: review the learner's code (explain, do not rewrite),
 give hints on a named step. When the learner has made the two Module 2
 decisions (listing style, sequence budget): record them in PLAN.md section
-13, update assumption A4, and apply the chosen style to the Capstone
-listing path (`asmlab/listing/disasm.py`), which still prints absolute
-branch targets.
+13 and update assumption A4. If the style is not the default: remake the
+pilot items (`./lab python -m asmlab.data.pilot --items` after changing the
+style in `asmlab/data/pilot.py`), update the hashes in
+`configs/datasets.yaml`, and re-run the baselines.
 
-Modules 0 to 3 are the fundamentals and are all built. Module 4 (the
-evaluation harness) is the next to build. It should wait until the learner
-has worked through at least Modules 0 and 1, because the difficulty of its
-exercises should be set from how those went, and until the Module 2
-listing-style decision is made, because the harness's prompts depend on it.
-If the owner asks to continue regardless, build M4 with the default
-listing style and say that the style is provisional.
+Modules 0 to 4 are built. Nothing the learner has to write has been
+attempted yet. Module 5 (baselines) is mostly running things, not new
+exercises, and it needs three decisions from the owner first:
+
+- May Ghidra and a Java runtime be installed in WSL (PLAN Q5)?
+- Which models to download for the baselines (several GB each), and
+  whether a frontier model is called through an API (needs a key and falls
+  under the $50 cap in PLAN section 3).
+- The Module 2 listing style, since every baseline is re-run if it changes.
+
+Do not start M5 without those. The useful next step is the learner doing
+the exercises: M6 onward depends on how they went.
 
 To review or re-verify without a solution in the repository: copy the
 repository to a scratch directory, fill in the TODOs there, and run the
@@ -95,7 +105,54 @@ System packages were installed with apt as the distro's root user:
 - `modules/m03_inference/tests`: 43 failing by design and 3 skipped (the
   measurement-run checks). Verified with a reference solution in a scratch
   copy, since deleted: 46 passed.
-- Whole suite, nothing solved: 112 failed, 41 passed, 7 skipped.
+- `modules/m04_eval/tests`: 13 passing (the pilot dataset checks, supplied
+  code), 47 failing by design, 6 skipped (the run checks). Verified with a
+  reference solution in a scratch copy, since deleted: 66 passed after the
+  five pilot runs.
+
+## Module 4 reference measurements (this machine)
+
+Pilot dataset, `~/asm-lab-data/data/pilot`, built in 4 min 40 s on 10
+processes: 74 functions written, 74 kept; 378 variants tried, 269 kept, 29
+never differed on any input, 80 unusable (fault, hang, or builds that
+disagree). 1,076 T1 items, 592 T2 items. Hashes in `configs/datasets.yaml`.
+Variants by kind: 128 operator, 115 constant, 26 boundary. T1 prompts with
+the Qwen tokenizer: 189 to 2,229 tokens, median 485, 90th percentile 889.
+
+T1 (reference metric code, seed 0):
+
+| Run | Accuracy % | 95% interval | MCC | AUROC | 95% interval | Said EQUIVALENT % | Verdict mass |
+|---|---|---|---|---|---|---|---|
+| always-equivalent | 50.0 | 47.0 to 53.0 | 0.000 | 0.500 | 0.500 to 0.500 | 100.0 | |
+| coin | 48.2 | 45.3 to 51.2 | -0.035 | 0.483 | 0.447 to 0.518 | 50.3 | |
+| text-diff | 51.9 | 48.9 to 54.8 | +0.074 | 0.534 | 0.498 to 0.568 | 6.7 | |
+| immediates | 54.6 | 51.7 to 57.6 | +0.093 | 0.565 | 0.532 to 0.600 | 47.4 | |
+| qwen2.5-coder-0.5b | 50.0 | 47.0 to 53.0 | 0.000 | 0.543 | 0.509 to 0.578 | 100.0 | 0.85 |
+
+T2: always answering 0 scores 11.0%; the most frequent answer scores
+11.7%; qwen2.5-coder-0.5b scores 5.2% (3.7 to 7.3) with 29.9% parse
+failures. The Qwen run takes about 100 s for both tasks.
+
+What this says for later modules:
+
+- The 0.5B model zero-shot is at chance on T1 (it answers EQUIVALENT every
+  time, P between 0.65 and 0.84) and below the floor on T2. Any gain from
+  fine-tuning will be easy to see; whether it is real understanding is what
+  the controls and the held-out conditions are for.
+- The `immediates` control (AUROC 0.565, 0.61 on constant variants) is the
+  bar to beat, not 0.50. If M6 wants to lower it, add variants that keep
+  the set of constants unchanged.
+- "EQUIVALENT" starts with the single-letter token "E" in the Qwen
+  tokenizer; "DIFFERENT" starts with "DIFF". Brief question 6 raises this.
+  If the verdict words are changed, that is a new prompt version.
+- Items from one function are correlated: 1,076 items, 74 functions. The
+  intervals in the table treat items as independent and are too narrow. A
+  cluster bootstrap over functions belongs in M6.
+
+## Whole suite, nothing solved
+
+159 failed, 54 passed, 13 skipped. The 54 are the Module 0 environment
+tests (41) and the Module 4 dataset checks (13).
 
 ## Module 3 reference measurements (this machine)
 
@@ -194,11 +251,18 @@ libc and libm for thumb/v7e-m, thumb/v6-m and arm/v5te.
 
 - Fixed: literal pools are now emitted as `.word` lines, using the ELF
   mapping symbols (`$t`, `$a`, `$d`).
-- Two listing paths exist. The library corpus goes through objdump text and
-  `asmlab/listing/format.py` (styles, function-relative branch targets).
-  Linked ELFs go through Capstone in `asmlab/listing/disasm.py`, which still
-  prints absolute branch targets and has no styles. Unify them after the
-  learner's Module 2 decision, before M4.
+- Fixed: one listing path. The library corpus and compiled functions both
+  go through objdump (`asmlab/listing/objdump.py`) and
+  `asmlab/listing/format.py`. The Capstone path in
+  `asmlab/listing/disasm.py` is used only by the Module 0 tests.
+- Literal-pool loads appear as `ldr r3, [pc, #40]` with the `.word` lines
+  at the end of the function; the value is not shown inline as PLAN section
+  7 first proposed. Same in the corpus and the task. Revisit with the M2
+  style decision.
+- Not built yet: decompiler input format (needs Ghidra), T3 items, the
+  llama.cpp and API backends.
+- The pilot is a development set of functions written for this project. It
+  is not the frozen test set of PLAN section 6; that is M6.
 - Clang at O2 turns `clamp_add` into `qadd; bx lr`. Useful reminder for the
   dataset: equivalent functions can differ enormously in length across
   compilers.
@@ -239,4 +303,13 @@ libc and libm for thumb/v7e-m, thumb/v6-m and arm/v5te.
   top-p sampling, key-value cache, answer probabilities), hand-written
   quantiser, 46 tests in seven steps, benchmark and quantisation-sweep
   scripts, an interactive `play` script, brief with nine questions.
-  llama.cpp moved from M3 to M9. Not yet committed.
+  llama.cpp moved from M3 to M9. Committed as 181f48d.
+- 2026-12-06: Module 4 skeleton built and verified: pilot dataset and its
+  builder (source variants, 20-build matrix, emulation checked against a
+  native run, buffer arguments), `asmlab/evalkit` (frozen-dataset loader,
+  prompts, four controls, Hugging Face backend, runner, report with slices
+  and paired comparison), metric and verdict exercises with 47 tests, 13
+  dataset checks, 6 run checks, brief with nine questions. The real build
+  gave the same hashes as an independent scratch build. Decompiler
+  input, T3 and the other backends deferred (PLAN section 13). Not yet
+  committed.

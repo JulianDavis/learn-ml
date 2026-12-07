@@ -1,0 +1,12 @@
+# The Module 3 model, zero-shot, on both pilot tasks.
+name: qwen2.5-coder-0.5b
+dataset: pilot
+tasks: [t1, t2]
+input_format: asm
+model:
+  kind: hf
+  id: Qwen/Qwen2.5-Coder-0.5B-Instruct
+  dtype: float16
+  max_prompt_tokens: 4096
+  batch_tokens: 12000
+seed: 0

@@ -202,14 +202,20 @@ only, or both.
 - Input: two listings, A and B.
 - Output: `EQUIVALENT` or `DIFFERENT`.
 - Positive pairs: the same source function built under two different
-  configurations (compiler, optimisation level).
+  configurations (compiler, optimisation level). Half of them use a variant
+  as that source function, so that variants appear in both classes and
+  "this listing looks like a variant" is not a clue.
 - Negative pairs: the source function and a small semantic variant of it
   (operator swap, changed constant, shifted boundary, as in mutation testing),
   kept only if execution shows the two produce different results on at least
   one input.
 - Both members of every pair, positive or negative, come from different build
   configurations. Otherwise a plain text diff solves the task.
-- Balanced 50/50. Chance is 50%.
+- Balanced 50/50. Chance is 50%. Each negative pair has a positive twin on
+  the same two build configurations, so build settings carry no information
+  about the label.
+- The bar to beat is not 50% but the best shallow control. On the pilot
+  that is comparing the constants in the two listings: AUROC 0.565.
 - Metrics: accuracy, Matthews correlation, and AUROC from the probability the
   model puts on each verdict token (Module 3 teaches how to read that).
 - Reported per difficulty tier: by optimisation gap, by function length, by
@@ -313,8 +319,10 @@ newlib or picolibc, musl, zlib, mbedTLS, littlefs, lwIP, libtommath, CMSIS.
 
 ## 8. Evaluation harness design
 
-- One interface, three backends: local Hugging Face model, local llama.cpp
-  server, remote OpenAI-compatible API.
+- One interface, three backends: local Hugging Face model (built in M4),
+  local llama.cpp server and remote OpenAI-compatible API (built in M5).
+  Controls that are not models (always one answer, a coin, text similarity,
+  shared constants) use the same interface and run with every dataset.
 - A run is defined by: task, dataset hash, input format, prompt version,
   model identifier, decoding settings, seed.
 - Raw model outputs are stored under `runs/` so any score can be re-derived.
@@ -395,15 +403,23 @@ Time is part-time evenings. Total is roughly four months.
 ### M4. Evaluation harness (2 weeks) -- the module the project depends on
 
 - Build: the rest of `asmlab/exec` and `asmlab/listing` (buffer arguments,
-  Ghidra headless), a small pilot dataset (about 50 functions), T1 and T2
-  task definitions, metrics, backends, report.
+  one objdump-based listing path), single-token source variants, a pilot
+  dataset (74 functions, 269 variants, 20 builds each; 1,076 T1 items and
+  592 T2 items), prompts, control models, a local Hugging Face backend, the
+  runner, the results table.
 - Learner writes: the metric code (accuracy, Matthews correlation, AUROC,
-  confidence intervals) and the model backend that turns logits into a
-  verdict. The emulator, build and dataset code is supplied.
+  Wilson and bootstrap intervals, the paired bootstrap) and the code that
+  turns a batch of logits into verdict probabilities. The emulator, build
+  and dataset code is supplied.
 - Done when: the pilot runs end to end on one local model; a deliberately
   broken model (always answers `EQUIVALENT`) scores exactly chance; a text-diff
-  heuristic scores near chance on T1, proving the task is not leaking through
+  heuristic scores near chance on T1, showing the task does not leak through
   surface features.
+- Moved out: decompiler text as an input format (Ghidra headless) is built
+  at the start of M5, where input formats are first compared; it needs
+  Ghidra and a Java runtime installed. The llama.cpp and remote-API
+  backends are also built in M5, when a model first needs them. T3 items
+  are written before M7.
 
 ### M5. Baselines (a few evenings)
 
@@ -642,6 +658,12 @@ distillation code. Phase 2 adds tasks, data and scale to that machinery.
 | 2026-12-06 | M3 model is Qwen2.5-Coder-0.5B-Instruct | Apache 2.0, not gated, 988 MB download, a code model, and its tokenizer is already one of the five measured in M2 |
 | 2026-12-06 | M3 teaches quantisation with a hand-written quantiser plus bitsandbytes; llama.cpp and GGUF move to M9 | Writing the quantiser teaches what the bits cost; llama.cpp is a deployment tool and belongs with the trained student |
 | 2026-12-06 | Code uses the installed transformers 5.26 names: `dtype=` when loading, `cache=` and `out.cache` for the key-value cache | `past_key_values` is deprecated in this version. Check the installed API before writing code against it in later modules |
+| 2026-12-06 | Pilot dataset frozen: 74 hand-written functions, hashes in `configs/datasets.yaml`. Listings in the default style | M4 needs a checked dataset. The style is provisional until the M2 decision; changing it remakes the items without recompiling and changes the hashes |
+| 2026-12-06 | T1 positives are half original-against-original and half variant-against-variant; every negative has a positive twin on the same build pair | Removes two shortcuts: spotting which listing is a variant, and reading the label from the build settings |
+| 2026-12-06 | Both listings of a pilot T1 pair use the same instruction set | Thumb against A32 pairs are a separate difficulty; A32 stays the transfer condition of section 6 |
+| 2026-12-06 | One listing path: objdump text for both the library corpus and compiled functions (`asmlab/listing/objdump.py`). The Capstone path stays only for the M0 tests | The model should see the same notation in the corpus it learned from and in the task |
+| 2026-12-06 | Decompiler input format, llama.cpp and API backends moved from M4 to the start of M5; T3 items before M7 | None is needed to prove the harness. Ghidra needs an install the owner has not yet approved |
+| 2026-12-06 | The shallow "shared constants" control (AUROC 0.565 on the pilot) is reported with every result | It is a legitimate but shallow strategy, and it sets the bar a model must clear |
 
 ---
 
@@ -651,3 +673,6 @@ distillation code. Phase 2 adds tasks, data and scale to that machinery.
 - Q3. How many hours per week are realistic? The time estimates assume five
   to eight.
 - Q4. Is the repository pushed anywhere?
+- Q5. May Ghidra and a Java runtime be installed in WSL (about 1 GB, one
+  download from the Ghidra releases page plus one apt package)? Needed for
+  the decompiler input format at the start of M5.

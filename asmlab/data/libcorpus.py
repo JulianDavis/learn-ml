@@ -27,13 +27,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
-import subprocess
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from asmlab import paths
+from asmlab.listing import objdump
 from asmlab.listing.format import DEFAULT, Style, format_function
 
 NEWLIB = Path("/usr/lib/arm-none-eabi/newlib")
@@ -46,11 +45,6 @@ VARIANTS = {
 }
 LIBRARIES = ("libc.a", "libm.a")
 VAL_FRACTION = 0.1
-
-_HEADER = re.compile(r"^([0-9a-f]+) <(.+)>:$")
-_INSN = re.compile(r"^\s*([0-9a-f]+):\t(.*)$")
-_COMMENT = re.compile(r"\s+[@;]\s.*$")
-_SYMREF = re.compile(r"[0-9a-f]+ <([^>]+)>")
 
 
 @dataclass(frozen=True)
@@ -67,40 +61,10 @@ class Function:
         return format_function(self.name, self.label, list(self.insns), style)
 
 
-def _rewrite_ref(match: re.Match, current: str) -> str:
-    """'4a <f+0x4a>' -> '+0x4a' inside f; '0 <memset>' -> 'memset'."""
-    name, sep, offset = match.group(1).rpartition("+0x")
-    if not sep:
-        name, offset = match.group(1), None
-    if name == current:
-        return f"+0x{offset}" if offset else "+0x0"
-    return f"{name}+0x{offset}" if offset else name
-
-
 def disassemble_archive(archive: Path, label: str) -> Iterator[Function]:
     """Yield every function in a static library."""
-    proc = subprocess.Popen(
-        ["arm-none-eabi-objdump", "-d", "--no-show-raw-insn", str(archive)],
-        stdout=subprocess.PIPE, text=True, errors="replace",
-    )
-    name, start, insns = None, 0, []
-    for raw in proc.stdout:
-        raw = raw.rstrip("\n")
-        header = _HEADER.match(raw)
-        if header:
-            if name and insns:
-                yield Function(name, label, tuple(insns))
-            start, name, insns = int(header.group(1), 16), header.group(2), []
-            continue
-        insn = _INSN.match(raw)
-        if insn and name:
-            text = _COMMENT.sub("", insn.group(2))
-            text = _SYMREF.sub(lambda m: _rewrite_ref(m, name), text)
-            insns.append((int(insn.group(1), 16) - start, " ".join(text.split())))
-    if name and insns:
-        yield Function(name, label, tuple(insns))
-    if proc.wait() != 0:
-        raise RuntimeError(f"objdump failed on {archive}")
+    for name, insns in objdump.disassemble_archive(archive):
+        yield Function(name, label, insns)
 
 
 def is_val(name: str) -> bool:
