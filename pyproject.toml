@@ -10,6 +10,9 @@ dependencies = [
     "unicorn>=2",
     "pyelftools",
     "tokenizers",
+    "transformers>=4.45",
+    "accelerate",
+    "bitsandbytes",
     "pyyaml",
     "pytest",
 ]

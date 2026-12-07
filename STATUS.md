@@ -9,7 +9,7 @@ Read with PLAN.md at the start of every session. Update before ending one.
 | M0 | Environment and first contact | Environment done; exercise open | Learner: `first_contact.py` and `NOTES.md` |
 | M1 | Tiny transformer from scratch | Skeleton ready; learner's work open | Learner: `model.py`, `train.py`, two training runs, `NOTES.md` |
 | M2 | Tokenisation for code | Skeleton ready; learner's work open | Learner: `bpe.py`, measurements, `NOTES.md` with two decisions. Step 7 needs M1 |
-| M3 | Inference internals | Not started | |
+| M3 | Inference internals | Skeleton ready; learner's work open | Learner: `inference.py`, `quant.py`, two measurement runs, `NOTES.md`. Needs M1's ideas |
 | M4 | Evaluation harness | Not started | Install Ghidra here |
 | M5 | Baselines | Not started | Also picks the M8 teacher candidate (7-14B, open weights) |
 | M6 | Data pipeline at scale | Not started | |
@@ -29,18 +29,24 @@ Learner, in order:
 
 3. Module 2, following `modules/m02_tokenisation/BRIEF.md`: steps 1 to 6
    can be done before Module 1; step 7 needs the Module 1 model.
+4. Module 3, following `modules/m03_inference/BRIEF.md`: steps 1 to 6 in
+   `inference.py` and `quant.py`, then the two measurement runs (step 7),
+   then `NOTES.md`.
 
 Assistant, when asked: review the learner's code (explain, do not rewrite),
 give hints on a named step. When the learner has made the two Module 2
 decisions (listing style, sequence budget): record them in PLAN.md section
 13, update assumption A4, and apply the chosen style to the Capstone
 listing path (`asmlab/listing/disasm.py`), which still prints absolute
-branch targets. Then build Module 3 (inference internals), which needs a
-small open model chosen and downloaded.
+branch targets.
 
-Do not build further ahead than Module 3 before the learner has worked
-through Modules 0 and 1: the difficulty of later exercises should be set
-from how those went.
+Modules 0 to 3 are the fundamentals and are all built. Module 4 (the
+evaluation harness) is the next to build. It should wait until the learner
+has worked through at least Modules 0 and 1, because the difficulty of its
+exercises should be set from how those went, and until the Module 2
+listing-style decision is made, because the harness's prompts depend on it.
+If the owner asks to continue regardless, build M4 with the default
+listing style and say that the style is provisional.
 
 To review or re-verify without a solution in the repository: copy the
 repository to a scratch directory, fill in the TODOs there, and run the
@@ -59,6 +65,8 @@ results never land in the learner's run directory.
 | Unicorn / Capstone | 2.1.4 / 5.0.7 |
 | ARM GCC | arm-none-eabi-gcc 12.2.1, with newlib |
 | Clang | 14.0.6 |
+| transformers / accelerate / bitsandbytes | 5.26.0 / 1.16.0 / 0.50.2 |
+| Module 3 model | Qwen2.5-Coder-0.5B-Instruct, in `~/.cache/huggingface` (988 MB) |
 | Environment path | `~/.venvs/asm-lab` |
 | Data path | `~/asm-lab-data` |
 
@@ -84,6 +92,54 @@ System packages were installed with apt as the distro's root user:
   copy, since deleted: all pass.
 - `modules/m00_env/tests/test_env.py` is now 41 tests (literal-pool check
   added), all passing.
+- `modules/m03_inference/tests`: 43 failing by design and 3 skipped (the
+  measurement-run checks). Verified with a reference solution in a scratch
+  copy, since deleted: 46 passed.
+- Whole suite, nothing solved: 112 failed, 41 passed, 7 skipped.
+
+## Module 3 reference measurements (this machine)
+
+Model: Qwen2.5-Coder-0.5B-Instruct. Loss is on 30,000 characters of the
+library corpus's validation text.
+
+| Weights | Weights MiB | Peak VRAM MiB | Tokens/s | Loss per token | Loss per char |
+|---|---|---|---|---|---|
+| float32 | 1885 | 2501 | 24.4 | 1.616 | 1.009 |
+| float16 | 942 | 1692 | 22.1 | 1.616 | 1.009 |
+| bfloat16 | 942 | 1692 | 23.1 | 1.616 | 1.009 |
+| 8-bit (bitsandbytes) | 601 | 1344 | 4.8 | 1.615 | 1.008 |
+| 4-bit nf4 (bitsandbytes) | 430 | 1194 | 19.8 | 1.705 | 1.065 |
+
+Key-value cache, 32 new tokens, float16: 1.2x faster at a 100-token prompt,
+1.5x at 500, 3.3x at 2000; outputs identical. Test target: above 2x at the
+longest prompt.
+
+One forward pass: 256 tokens 0.05 s and 86 MiB extra; 1024 tokens 0.14 s
+and 396 MiB; 4096 tokens 0.45 s and 1560 MiB.
+
+Hand-written quantiser on the 168 linear weights in the 24 layers (72% of
+parameters), loss per token against 1.616 unquantised:
+
+| Bits | One scale per tensor | One scale per row |
+|---|---|---|
+| 8 | 1.649 | 1.614 |
+| 6 | 1.879 | 1.647 |
+| 5 | 7.020 | 1.674 |
+| 4 | 18.740 | 1.907 |
+| 3 | 15.683 | 7.497 |
+
+Things the reference run showed that later modules should remember:
+
+- Zero-shot, this model scores 1.01 nats per character on ARM assembly; the
+  0.8M-parameter Module 1 model trained on the corpus scores 0.59.
+- Asked yes/no whether a two-instruction function returns its argument
+  unchanged, it answered "no" with probability about 0.74 for both
+  `mov r0, r0; bx lr` and `adds r0, #1; bx lr`. Its verdict did not depend
+  on the code. This is the failure the M4 harness must be able to detect
+  (balanced classes, majority-class baseline).
+- The model's shipped generation settings include a repetition penalty of
+  1.05, applied silently by `generate`. Any harness code that uses the
+  library's `generate` must set the generation settings explicitly.
 
 ## Module 2 reference measurements (this machine)
 
@@ -149,8 +205,11 @@ libc and libm for thumb/v7e-m, thumb/v6-m and arm/v5te.
 - The emulator creates a fresh machine per call. Fine now; revisit for speed
   in M6.
 - Training is plain fp32 with no mixed precision or compilation, to keep the
-  learner's code free of hidden machinery. Mixed precision is a Module 3 or
-  Module 7 topic and would roughly halve the medium run's time.
+  learner's code free of hidden machinery. Module 3 measures half precision
+  at inference only; mixed-precision training is a Module 7 topic and would
+  roughly halve the Module 1 medium run's time.
+- `modules/m01_tiny_transformer/tests/helpers.py` is shared by later
+  modules' "written by hand" tests (`names_used`, `attributes_used`).
 - The library corpus is small. If a later module needs more Tier B text,
   add more multilib variants or libstdc++ in `asmlab/data/libcorpus.py`.
 ## Log
@@ -172,6 +231,12 @@ libc and libm for thumb/v7e-m, thumb/v6-m and arm/v5te.
   NumPy reference BPE, token measurement across five real tokenizers and
   five listing styles, BPE language-model experiment, brief with seven
   questions and two decisions. Literal-pool fix and listing styles added to
-  `asmlab`. Not yet committed.
+  `asmlab`. Committed as ee55158.
 - 2026-12-06: Plan v4. Reframed as Phase 1 (Modules 0-9) of two toward the
   owner's end goal; section 12 is now a staged Phase 2 outline with gates.
+- 2026-12-06: Module 3 skeleton built and verified: hand-written inference
+  over Qwen2.5-Coder-0.5B-Instruct (logits, softmax, greedy, top-k and
+  top-p sampling, key-value cache, answer probabilities), hand-written
+  quantiser, 46 tests in seven steps, benchmark and quantisation-sweep
+  scripts, an interactive `play` script, brief with nine questions.
+  llama.cpp moved from M3 to M9. Not yet committed.

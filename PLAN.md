@@ -377,12 +377,20 @@ Time is part-time evenings. Total is roughly four months.
 
 - Teaches: logits, softmax, temperature, top-p, the key-value cache,
   quantisation, context limits.
-- Build: a generation loop written by hand over a small open model; greedy,
-  temperature and top-p sampling; reading the probability of specific answer
-  tokens; the same model run quantised under llama.cpp.
-- Measure: tokens per second and VRAM at full precision, 8-bit and 4-bit.
+- Model: Qwen2.5-Coder-0.5B-Instruct (494M parameters, Apache 2.0, not
+  gated). Small enough that every experiment takes seconds.
+- Build: a generation loop written by hand over that model; greedy,
+  temperature, top-k and top-p sampling; the key-value cache; reading the
+  probability of specific answer tokens; a symmetric integer quantiser
+  written by hand (one scale per tensor, one scale per row).
+- Measure: memory, tokens per second and loss on assembly at float32,
+  float16, bfloat16, 8-bit and 4-bit (the last two through bitsandbytes);
+  cached versus uncached generation; cost of a forward pass as context
+  grows; loss against bit width for the hand-written quantiser.
 - Done when: the hand-written loop matches the library's greedy output token
-  for token.
+  for token, and the measurements are run.
+- Not here: llama.cpp and GGUF. They are a deployment format, taught in M9
+  where the trained student is quantised.
 
 ### M4. Evaluation harness (2 weeks) -- the module the project depends on
 
@@ -498,7 +506,8 @@ between baseline and teacher.
   - Single-task versus joint training on T1 and T2.
   - Quantisation as compression: the best student scored at full precision,
     8-bit and 4-bit, with size on disk, VRAM and tokens per second beside
-    each score.
+    each score. Includes converting the student to GGUF and running it
+    under llama.cpp (moved here from M3).
   - Size reduction achieved: best student versus teacher, as accuracy
     retained per parameter and per gigabyte.
 - Output: `RESULTS.md` with the table, what worked, what did not, and what
@@ -630,6 +639,9 @@ distillation code. Phase 2 adds tasks, data and scale to that machinery.
 | 2026-12-06 | Literal pools are emitted as `.word` data using ELF mapping symbols | Fixes the Module 0 known issue; pool bytes were being disassembled as instructions |
 | 2026-12-06 | Plan reframed as Phase 1 of two; section 12 expanded from a list of deferred ideas into a staged Phase 2 with gates | The end goal is the owner's actual goal, not background. v3 read as if the plan stopped short of it on purpose |
 | 2026-12-06 | M8 reworked from "teacher explanations" into four-arm distillation with a local open-weight teacher; quantisation added to M9 as a compression experiment | Learner's original goal is compressing an open-weight model onto one task; v2 only specialised a small model and did not use the teacher's logits |
+| 2026-12-06 | M3 model is Qwen2.5-Coder-0.5B-Instruct | Apache 2.0, not gated, 988 MB download, a code model, and its tokenizer is already one of the five measured in M2 |
+| 2026-12-06 | M3 teaches quantisation with a hand-written quantiser plus bitsandbytes; llama.cpp and GGUF move to M9 | Writing the quantiser teaches what the bits cost; llama.cpp is a deployment tool and belongs with the trained student |
+| 2026-12-06 | Code uses the installed transformers 5.26 names: `dtype=` when loading, `cache=` and `out.cache` for the key-value cache | `past_key_values` is deprecated in this version. Check the installed API before writing code against it in later modules |
 
 ---
 
