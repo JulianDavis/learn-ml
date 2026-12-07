@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs a command inside the project environment. Use from WSL:
+#   ./lab pytest modules/m00_env
+#   ./lab python some_script.py
+# The Python environment and all bulky files live on the Linux filesystem,
+# because /mnt/c is slow. Commands run from the repository root.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$HOME/.venvs/asm-lab}"
+export ASMLAB_DATA="${ASMLAB_DATA:-$HOME/asm-lab-data}"
+export PATH="$HOME/.local/bin:$PATH"
+if [ "$#" -eq 0 ]; then
+  echo "usage: ./lab <command> [args...]" >&2
+  exit 2
+fi
+exec uv run "$@"

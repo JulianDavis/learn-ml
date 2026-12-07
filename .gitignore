@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.o
+*.elf
+*.so
+# Bulky files live in ~/asm-lab-data inside WSL, but guard against strays.
+/data/
+/runs/

@@ -1,0 +1,2 @@
+# Everything runs in WSL, so keep LF endings even when git runs on Windows.
+* text=auto eol=lf

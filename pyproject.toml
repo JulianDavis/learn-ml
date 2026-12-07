@@ -1,0 +1,23 @@
+[project]
+name = "asmlab"
+version = "0.0.0"
+description = "Learning LLM fundamentals on assembly comprehension. See PLAN.md."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch>=2.5",
+    "numpy",
+    "capstone>=5",
+    "unicorn>=2",
+    "pyelftools",
+    "pyyaml",
+    "pytest",
+]
+
+[tool.uv]
+# Not an installable package: code is imported from the repository root.
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["modules"]
+addopts = "-q --import-mode=importlib"
